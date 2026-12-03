@@ -129,36 +129,6 @@ tests/              vitest suites (API, lifecycle, persistence, review, trainer,
 docs/ui/            static reference for the report UI
 ```
 
-### HTTP API (local)
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/health` | Liveness |
-| GET | `/api/tracks` | Tracks with question counts |
-| POST | `/api/questions/next` | Draw a random question title |
-| GET / POST | `/api/interviews` | List / start an interview |
-| GET | `/api/interviews/active` | Current in-progress interview |
-| PUT | `/api/interviews/:id` | Save workspace state |
-| POST | `/api/interviews/:id/submit` | Create the immutable submission |
-| GET | `/api/submissions/:id/:file` | Fetch a stored artifact |
-| POST | `/api/submissions/:id/review` | Start a review (`{ "retry": true }` to re-run) |
-| GET / POST | `/api/reviews/:id`, `/api/reviews/:id/cancel` | Poll / cancel a review |
-| GET | `/api/interviews/:id/review` | Latest review for an interview |
-| GET | `/api/interviews/:id/trainer` | Trainer state |
-| POST / DELETE | `/api/interviews/:id/trainer/authorize` | Grant / revoke trainer opt-in |
-| POST | `/api/interviews/:id/trainer/request` | Ask for a hint or direction check |
-| GET / POST | `/api/trainer/:id`, `/api/trainer/:id/cancel` | Poll / cancel a trainer request |
-
-### Adding questions
-
-Edit `content/questions.ts`:
-
-```ts
-q('Your Question Title', 'Category', 'medium', ['big-tech', 'ai-labs'], ['Optional Company'])
-```
-
-The `id` is derived from the title. `companies` is hand-curated and not verified by the app.
-
 ## Known limitations
 
 - Dependency ranges (Vite 7, Vitest 3.2, Fastify 5, TypeScript 5.9, `@vitejs/plugin-react` 5) were not all resolved and exercised together in the original authoring environment. Run `npm run typecheck && npm test` after install and report breakage.
