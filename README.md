@@ -64,6 +64,18 @@ The model returns per-category scores and findings validated against the `review
 
 Verdicts: Strong Hire, Hire, Lean Hire, Borderline, Lean No Hire, No Hire.
 
+### Progress tab
+
+The **Progress** tab in the header summarises your preparation. It is derived on every request from the saved sessions, submissions, reviews and trainer records (nothing extra is stored, nothing is modified, and it never calls Claude).
+
+- **Attempt**: one design session with a drawing or a submission. Opening a question does not count. Several submissions in one session are revisions of the same attempt. The date shown is when the question was drawn.
+- **Completed**: at least one review that finished with a valid score (a finite number from 0 to 100). It means covered, not mastered. Failed, cancelled and interrupted reviews never count, and neither does a stored score that is missing or out of range; those records are listed in the question's history and a notice explains the exclusion.
+- **Independent vs assisted**: an attempt is *assisted* if a trainer hint or direction check completed, or a submission snapshot says so. It is *independent* only when the records show no assistance (a submission snapshot, or a drawing-only session created after assistance tracking began). Otherwise it is *not recorded*.
+- **Latest / Best (all)**: overall history on one rubric version, assisted attempts included. **Indep. change** is the last independent attempt's score minus the first, on one rubric version, and needs two independent attempts. **Independent only** average: the latest independent score per question, current rubric only. Unavailable values show as an em dash, never as zero.
+- Scores from different rubric versions are never compared.
+
+Deferred limitations: last activity also moves when a session is saved again; a drawing identical to an already-reviewed one reuses that review, so the later attempt shows no evaluation of its own; comparability considers the rubric version only (not prompt, schema or model); the trend x axis is one step per evaluation, not proportional to time.
+
 ### Trainer behaviour
 
 - Model: Claude Sonnet at **Medium** effort (config can lower to **Low**; High is reserved for final reviews).

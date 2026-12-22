@@ -5,6 +5,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { inTracks, isTrack, questions, TRACKS, validateQuestions, type Question } from '../../content/questions.js';
 import { createSelector, type Rng, type Selector } from './selector.js';
+import { computeProgress } from '../shared/progress.js';
 import { openDb, type SceneData } from './db.js';
 import { submit, SubmitError } from './submission.js';
 import { ensureMirror } from './mirror.js';
@@ -81,6 +82,8 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
 
   app.get('/api/health', async () => ({ ok: true, app: 'hld-arena' }));
   app.post('/api/questions/next', async () => ({ title: pickQuestion().title }));
+  // Read-only: derived from existing sessions and reviews on every request; never calls Claude.
+  app.get('/api/progress', async () => computeProgress(db.progressRecords(), pool));
   app.get('/api/tracks', async () => TRACKS.map((t) => ({ ...t, count: inTracks(pool, [t.id]).length })));
 
   const view = (iv: NonNullable<ReturnType<typeof db.getActive>>) => ({

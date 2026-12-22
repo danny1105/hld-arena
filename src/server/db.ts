@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { Question } from '../../content/questions.js';
+import type { ProgressRecords } from '../shared/progress.js';
 
 export interface SceneData { elements: unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> }
 export interface Interview extends SceneData {
@@ -281,6 +282,48 @@ export function openDb(path: string) {
     reviewerCosts(interviewId: string): { usd: number | null }[] {
       return db.prepare(`SELECT r.cost_usd AS usd FROM reviews r JOIN submissions s ON s.id = r.submission_id WHERE s.interview_id = ? AND r.status = 'COMPLETED'`)
         .all(interviewId).map((r) => ({ usd: (r.usd as number | null) ?? null }));
+    },
+
+    /**
+     * Read-only slice of the existing records the Progress dashboard derives from. Selects only small columns
+     * (never PNG blobs or full reports) and is tolerant of malformed JSON in a single row.
+     */
+    progressRecords(): ProgressRecords {
+      const str = (v: unknown) => (typeof v === 'string' ? v : null);
+      const interviews = db.prepare(`
+        SELECT i.id, i.question_id, i.created_at, i.updated_at,
+          CASE WHEN json_valid(i.elements) THEN EXISTS (SELECT 1 FROM json_each(i.elements) e WHERE COALESCE(json_extract(e.value, '$.isDeleted'), 0) = 0) ELSE 0 END AS has_drawing,
+          (SELECT COUNT(*) FROM submissions s WHERE s.interview_id = i.id) AS submission_count,
+          (SELECT COUNT(*) FROM trainer_interactions t WHERE t.interview_id = i.id AND t.status = 'COMPLETED') AS assisted
+        FROM interviews i`).all().map((r) => ({
+        id: r.id as string, questionId: r.question_id as string, createdAt: r.created_at as string, updatedAt: r.updated_at as string,
+        hasDrawing: Number(r.has_drawing) === 1, submissionCount: Number(r.submission_count), assistedInteractions: Number(r.assisted),
+      }));
+      const submissions = db.prepare(`
+        SELECT id, interview_id, created_at,
+          CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.assistance.classification') END AS assistance,
+          CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.assistance.hintsUsed') END AS hints
+        FROM submissions`).all().map((r) => ({
+        id: r.id as string, interviewId: r.interview_id as string, createdAt: r.created_at as string,
+        assistance: r.assistance === 'assisted' || r.assistance === 'independent' ? r.assistance : null,
+        hintsUsed: typeof r.hints === 'number' ? r.hints : null,
+      } satisfies ProgressRecords['submissions'][number]));
+      const evaluations = db.prepare(`
+        SELECT r.id, r.submission_id, s.interview_id, r.created_at, r.completed_at, r.score, r.verdict, r.rubric_version,
+          CASE WHEN json_valid(r.report) THEN json_extract(r.report, '$.executiveSummary.overallAssessment') END AS summary,
+          CASE WHEN json_valid(r.report) THEN json_extract(r.report, '$.categoryScores') END AS cats
+        FROM reviews r JOIN submissions s ON s.id = r.submission_id WHERE r.status = 'COMPLETED'`).all().map((r) => {
+        let dims: ProgressRecords['evaluations'][number]['dimensions'] = null;
+        try { if (typeof r.cats === 'string') dims = (JSON.parse(r.cats) as { id: string; score: number | null; applicable: boolean }[]).map((c) => ({ id: c.id, score: c.score, applicable: c.applicable })); } catch { dims = null; }
+        return {
+          id: r.id as string, submissionId: r.submission_id as string, interviewId: r.interview_id as string, createdAt: r.created_at as string,
+          completedAt: str(r.completed_at), score: typeof r.score === 'number' ? r.score : null, verdict: str(r.verdict),
+          rubricVersion: r.rubric_version as string, summary: str(r.summary), dimensions: dims,
+        };
+      });
+      const questions = db.prepare('SELECT id, title, category, difficulty FROM questions').all()
+        .map((r) => ({ id: r.id as string, title: r.title as string, category: r.category as string, difficulty: r.difficulty as string }));
+      return { interviews, submissions, evaluations, questions };
     },
 
     getSubmission(id: string): SubmissionRow | null {

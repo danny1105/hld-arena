@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Excalidraw, exportToBlob, serializeAsJSON } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import { ReportView } from './report/ReportView';
+import { ProgressView } from './progress/ProgressView';
 import type { ReviewView } from './report/types';
 import { useTheme } from './theme';
 import { TRACK_IDS } from '../../content/questions';
@@ -78,6 +79,7 @@ export function App() {
   const [review, setReview] = useState<ReviewView | null>(null);
   const [showReview, setShowReview] = useState(false); // full-page report visible
   const [viewHold, setViewHold] = useState(false); // canvas stays read-only after a report until Improve Design
+  const [showProgress, setShowProgress] = useState(false); // Progress tab (read-only overlay)
   const theme = useTheme();
   // Question track filter ("all" or one track id); remembered locally and used when a new question is drawn.
   const [track, setTrack] = useState<string>(readTrack);
@@ -393,6 +395,10 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <span className="brand"><b>HLD</b> Arena</span>
+        <nav className="nav-seg" aria-label="Views">
+          <button aria-pressed={!showProgress} onClick={() => setShowProgress(false)}>Practice</button>
+          <button aria-pressed={showProgress} onClick={() => setShowProgress(true)}>Progress</button>
+        </nav>
         <h1>{error ?? iv?.title ?? 'Loading…'}</h1>
         <span title={save.msg} className={`small ${saveCls}`}>{saveText}</span>
         <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 18, minWidth: 64, textAlign: 'right' }}>{shown}</span>
@@ -466,6 +472,8 @@ export function App() {
             onRetry={() => void onRetry()}
           />
         )}
+        {/* Read-only overlay; the canvas, timer and any running review stay mounted underneath. Remounts (and refetches) each time it opens. */}
+        {showProgress && <ProgressView />}
       </div>
     </div>
   );

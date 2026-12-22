@@ -16,6 +16,9 @@ export interface ReportViewProps {
   initialTab?: Tab;
   themeLabel?: string;
   onToggleTheme?(): void;
+  /** Viewing a stored report from the Progress tab: hides Improve/New Interview, which only make sense for the active interview. */
+  readOnly?: boolean;
+  backLabel?: string;
   onBackToCanvas(): void;
   onImprove(): void;
   onNewInterview(): void;
@@ -73,9 +76,9 @@ export function ReportView(p: ReportViewProps) {
             <div style={{ marginTop: 6 }}><span className="badge">{assistanceLabel(assistance)}</span></div>
           </div>
           <div className="actions">
-            <button className="btn lg" onClick={p.onBackToCanvas}>Back to Canvas</button>
-            <button className="btn lg primary" disabled={active} onClick={p.onImprove}>Improve Design</button>
-            <button className="btn lg" disabled={active} onClick={p.onNewInterview}>New Interview</button>
+            <button className="btn lg" onClick={p.onBackToCanvas}>{p.backLabel ?? 'Back to Canvas'}</button>
+            {!p.readOnly && <button className="btn lg primary" disabled={active} onClick={p.onImprove}>Improve Design</button>}
+            {!p.readOnly && <button className="btn lg" disabled={active} onClick={p.onNewInterview}>New Interview</button>}
           </div>
         </div>
 
