@@ -12,6 +12,39 @@ describe('question bank', () => {
     const t = questions.map((x) => x.title);
     for (const n of ['URL Shortener', 'Vector Database', 'Distributed Lock Manager', 'Workflow Engine']) expect(t).toContain(n);
   });
+  it('keeps every original question id stable (saved sessions reference them)', () => {
+    const original = [
+      'url-shortener', 'distributed-message-queue', 'distributed-cache', 'rate-limiter', 'distributed-job-scheduler',
+      'notification-system', 'payment-gateway', 'e-commerce-ordering-system', 'distributed-key-value-store',
+      'search-autocomplete', 'chat-application', 'distributed-logging', 'metrics-aggregation', 'file-storage-system',
+      'news-feed', 'ride-sharing-platform', 'video-streaming-platform', 'distributed-lock-manager', 'workflow-engine',
+      'vector-database', 'limit-order-book-and-matching-engine', 'market-data-feed-distribution',
+      'llm-inference-serving-platform', 'gpu-training-job-scheduler', 'upi-style-instant-payment-system',
+      'quick-commerce-order-dispatch',
+    ];
+    const ids = new Set(questions.map((x) => x.id));
+    for (const id of original) expect(ids.has(id)).toBe(true);
+  });
+  it('includes the infrastructure expansion with the intended category and difficulty', () => {
+    const expected: Array<[string, string, string, string]> = [
+      ['consistent-hashing', 'Consistent Hashing', 'Distributed Systems', 'medium'],
+      ['distributed-id-generator', 'Distributed ID Generator', 'Infrastructure', 'medium'],
+      ['api-gateway', 'API Gateway', 'Infrastructure', 'medium'],
+      ['service-discovery', 'Service Discovery', 'Infrastructure', 'medium'],
+      ['distributed-configuration-store', 'Distributed Configuration Store', 'Coordination', 'hard'],
+      ['distributed-transaction-coordinator', 'Distributed Transaction Coordinator', 'Coordination', 'hard'],
+      ['change-data-capture-system', 'Change Data Capture System', 'Data Infrastructure', 'hard'],
+      ['web-crawler', 'Web Crawler', 'Search', 'hard'],
+      ['feature-flag-platform', 'Feature Flag Platform', 'Infrastructure', 'medium'],
+      ['distributed-search-engine', 'Distributed Search Engine', 'Search', 'hard'],
+      ['multi-tenant-saas-platform', 'Multi-tenant SaaS Platform', 'Architecture', 'hard'],
+      ['distributed-counter', 'Distributed Counter', 'Distributed Systems', 'medium'],
+    ];
+    for (const [id, title, category, difficulty] of expected) {
+      expect(questions.find((x) => x.id === id)).toMatchObject({ title, category, difficulty });
+    }
+    expect(questions.filter((x) => x.companies).length).toBe(0); // no unverified company associations
+  });
   it('rejects bad data', () => {
     const ok = { id: 'a', title: 'A', category: 'c', difficulty: 'easy', tracks: ['big-tech'] };
     expect(() => validateQuestions([{ ...ok, difficulty: 'x' }])).toThrow();

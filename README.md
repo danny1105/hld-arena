@@ -11,7 +11,7 @@ Everything runs on your machine: a Fastify server bound to `127.0.0.1`, a React 
 
 ## Features
 
-- **Random question draw** from a curated bank (26 questions, with category and difficulty), filterable by **track**: Big Tech, HFT / Trading, AI Labs, Indian Companies. Tracks are topical tags, not claims about any company's actual interviews.
+- **Random question draw** from a curated bank (38 questions, with category and difficulty), filterable by **track**: Big Tech, HFT / Trading, AI Labs, Indian Companies. Tracks are topical tags, not claims about any company's actual interviews.
 - **Interview workspace**: timer, Excalidraw canvas, a context/notes field, and persistence of the active interview, so a refresh does not lose your work.
 - **Drawing exports**: each submission stores `design.excalidraw`, `design.png`, `context.json` and `metadata.json`.
 - **AI review** (Claude Sonnet, high effort): produces a structured report with category scores, strengths, gaps and a verdict. The **score and verdict are computed in code**, never by the model.

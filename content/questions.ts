@@ -53,6 +53,19 @@ export const questions: Question[] = [
   q('GPU Training Job Scheduler', 'AI Infrastructure', 'hard', ['ai-labs']),
   q('UPI-style Instant Payment System', 'Fintech', 'hard', ['india']),
   q('Quick-Commerce Order Dispatch', 'Commerce', 'hard', ['india']),
+  // Infrastructure and distributed-systems expansion.
+  q('Consistent Hashing', 'Distributed Systems', 'medium', ['big-tech', 'india']),
+  q('Distributed ID Generator', 'Infrastructure', 'medium', ['big-tech', 'india']),
+  q('API Gateway', 'Infrastructure', 'medium', ['big-tech', 'india']),
+  q('Service Discovery', 'Infrastructure', 'medium', ['big-tech', 'ai-labs']),
+  q('Distributed Configuration Store', 'Coordination', 'hard', ['big-tech', 'ai-labs']),
+  q('Distributed Transaction Coordinator', 'Coordination', 'hard', ['big-tech', 'india']),
+  q('Change Data Capture System', 'Data Infrastructure', 'hard', ['big-tech']),
+  q('Web Crawler', 'Search', 'hard', ['big-tech', 'ai-labs']),
+  q('Feature Flag Platform', 'Infrastructure', 'medium', ['big-tech']),
+  q('Distributed Search Engine', 'Search', 'hard', ['big-tech']),
+  q('Multi-tenant SaaS Platform', 'Architecture', 'hard', ['big-tech', 'india']),
+  q('Distributed Counter', 'Distributed Systems', 'medium', ['big-tech']),
 ];
 
 const DIFFS = new Set(['easy', 'medium', 'hard']);
