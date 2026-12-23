@@ -40,8 +40,16 @@ const NON_COMPONENT = new Set(['text', 'arrow', 'line', 'freedraw', 'selection']
 
 export const liveElements = (els: readonly RawElement[]): RawElement[] => els.filter((e) => !e.isDeleted);
 
+/** Content Arena placed on the canvas itself (the problem statement). Identified by `customData`, never by text or position. */
+export const isArenaGenerated = (e: RawElement): boolean =>
+  !!e.customData && typeof e.customData === 'object' && (e.customData as { source?: unknown }).source === 'arena';
+
+/** Live elements the candidate authored: everything except Arena-generated content. */
+export const candidateElements = (els: readonly RawElement[]): RawElement[] => liveElements(els).filter((e) => !isArenaGenerated(e));
+
 export function extractContext(all: readonly RawElement[], question: QuestionInfo): Context {
-  const els = liveElements(all);
+  // Candidate work only: the Arena problem statement is supplied separately and must not read as the candidate's own text.
+  const els = candidateElements(all);
   const byId = new Map(els.map((e) => [e.id, e]));
 
   // Bound labels: text elements whose containerId points at a live element.

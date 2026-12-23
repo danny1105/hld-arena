@@ -67,7 +67,7 @@ describe('question bank', () => {
     expect(inTracks(questions, [])).toHaveLength(questions.length);
   });
   it('rejects missing, empty, unknown or duplicate tracks and bad companies', () => {
-    const ok = { id: 'a', title: 'A', category: 'c', difficulty: 'easy', tracks: ['hft'] };
+    const ok = { id: 'a', title: 'A', category: 'c', difficulty: 'easy', tracks: ['hft'], problem: 'A scenario.' };
     expect(() => validateQuestions([ok])).not.toThrow();
     expect(() => validateQuestions([{ ...ok, tracks: undefined }])).toThrow(/tracks/);
     expect(() => validateQuestions([{ ...ok, tracks: [] }])).toThrow(/tracks/);

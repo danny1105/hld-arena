@@ -232,7 +232,7 @@ function groupRows(rows: QuestionProgress[], keyOf: (q: QuestionProgress) => str
  * Successful evaluation: a review that finished COMPLETED with a finite score in 0-100. Failed, cancelled and interrupted reviews never
  * reach this function; COMPLETED reviews with an invalid score are kept visible but excluded from every figure.
  */
-export function computeProgress(rec: ProgressRecords, bank: readonly Question[], rubric: string = RUBRIC_VERSION): ProgressReport {
+export function computeProgress(rec: ProgressRecords, bank: readonly Omit<Question, 'problem'>[], rubric: string = RUBRIC_VERSION): ProgressReport {
   const qualifying = rec.interviews.filter((iv) => iv.hasDrawing || iv.submissionCount > 0);
   const ivByQ = new Map<string, RawInterview[]>();
   for (const iv of qualifying) ivByQ.set(iv.questionId, [...(ivByQ.get(iv.questionId) ?? []), iv]);

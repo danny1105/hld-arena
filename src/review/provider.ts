@@ -2,6 +2,8 @@ import type { Report } from './schema.js';
 
 export interface ReviewInput {
   question: { id: string; title: string };
+  /** Authoritative Arena-provided scenario for this session; null for sessions that predate problem statements. */
+  problemStatement?: string | null;
   pngBase64: string;
   contextJson: string;
   elapsedMs: number;

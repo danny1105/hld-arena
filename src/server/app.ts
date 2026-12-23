@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { inTracks, isTrack, questions, TRACKS, validateQuestions, type Question } from '../../content/questions.js';
 import { createSelector, type Rng, type Selector } from './selector.js';
 import { computeProgress } from '../shared/progress.js';
+import { buildProblemBlock } from '../shared/problemBlock.js';
 import { openDb, type SceneData } from './db.js';
 import { submit, SubmitError } from './submission.js';
 import { ensureMirror } from './mirror.js';
@@ -120,7 +121,8 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
       throw new ReviewHttpError(400, 'Send either questionId or tracks, not both.');
     }
     const q = questionId !== undefined ? findQuestion(questionId) : pickQuestion(parseTracks(req.body));
-    return view(db.startInterview(randomUUID(), q, new Date().toISOString()));
+    // The new session starts with the Arena problem statement on its canvas; the bank's text is copied, so later bank edits never rewrite it.
+    return view(db.startInterview(randomUUID(), q, new Date().toISOString(), { elements: buildProblemBlock(q, randomUUID), problemStatement: q.problem }));
   });
 
   app.put<{ Params: { id: string } }>('/api/interviews/:id', async (req, reply) => {

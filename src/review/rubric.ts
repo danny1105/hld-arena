@@ -1,7 +1,7 @@
 // Versioned rubric + deterministic scoring. The AI never supplies the total or the verdict.
 
 export const RUBRIC_VERSION = 'staff.v1';
-export const REVIEWER_PROMPT_VERSION = 'reviewer.v1';
+export const REVIEWER_PROMPT_VERSION = 'reviewer.v2';
 export const REVIEW_SCHEMA_VERSION = 'review.v1';
 export const TARGET_LEVEL = 'Staff Software Engineer';
 /** Runtime review model policy: fixed, no fallback, not configurable. */

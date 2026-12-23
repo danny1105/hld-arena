@@ -41,7 +41,7 @@ npm run arena
 ## Using it
 
 1. **Start a question**: click **New Question**. *Choose question* (default) lets you search and filter the whole bank by track, difficulty and category, then press **Start Practice**. *Random question* draws a mock-interview question from the selected track (or All Tracks) without repeats. You can also press **Start** / **Practice again** on any question in the Progress tab. Your track choice is remembered in the browser.
-2. **Design on the canvas** and write assumptions in the context field. Work is persisted as you go.
+2. **Read the problem statement** Arena draws in a locked block at the top-left of every new canvas (a curated interviewer-style scenario that says what to solve, not how). Then **design on the canvas** and write your own requirements and assumptions: the block is context only and earns no credit. Unlock it with Excalidraw's lock toggle if you want to edit or delete it; it is never recreated. A canvas holding only the block is not an attempt. Work is persisted as you go.
 3. *(Optional)* Click **Show Trainer**, press *Allow trainer for this interview*, then ask for a hint. Opening, closing or browsing trainer history never calls Claude.
 4. **Submit & Review**: your work is saved as an immutable submission, you confirm, then Claude reviews it once. You can cancel a running review.
 5. Read the report: per-category scores, evidence, gaps and the computed verdict.
@@ -130,7 +130,7 @@ The canary calls the real model and costs money; it refuses to run without `--co
 ### Project layout
 
 ```
-content/            question bank (questions.ts) and prompt files (reviewer.v1.md, trainer.v2.md)
+content/            question bank (questions.ts) and prompt files (reviewer.v2.md, trainer.v3.md)
 scripts/            arena.ts (launcher), canary.ts (paid real-model check)
 src/server/         Fastify app, config, SQLite persistence, submissions, review + trainer services
 src/review/         Claude CLI provider, rubric/scoring, review.v1 schema and JSON-schema validator

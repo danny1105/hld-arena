@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { extractContext, stableStringify, type RawElement } from '../shared/extract.js';
+import { candidateElements, extractContext, stableStringify, type RawElement } from '../shared/extract.js';
 import { ProviderError, type ReviewProvider } from '../review/provider.js';
 import {
   REVIEW_EFFORT, REVIEW_MODEL, REVIEWER_PROMPT_VERSION, REVIEW_SCHEMA_VERSION, RUBRIC_VERSION,
@@ -27,16 +27,16 @@ export function pngProblem(png: Buffer): string | null {
 }
 
 /** Confirms the immutable submission is complete and internally consistent before any paid call. */
-export function verifySubmission(s: SubmissionRow): { elapsedMs: number; question: { id: string; title: string } } {
+export function verifySubmission(s: SubmissionRow): { elapsedMs: number; question: { id: string; title: string }; problemStatement: string | null } {
   const bad = (m: string) => new ReviewHttpError(422, `Submission is not reviewable: ${m}`, { code: 'SUBMISSION_INVALID' });
   const png = Buffer.from(s.png);
   const problem = pngProblem(png);
   if (problem) throw bad(problem);
 
-  let meta: { question?: { id?: string; title?: string }; elapsedMs?: number; files?: Record<string, string> };
+  let meta: { question?: { id?: string; title?: string }; problemStatement?: unknown; elapsedMs?: number; files?: Record<string, string> };
   let scene: { elements?: RawElement[] };
   try { meta = JSON.parse(s.metadata); scene = JSON.parse(s.excalidraw); } catch { throw bad('scene or metadata is not valid JSON'); }
-  if (!Array.isArray(scene.elements) || !scene.elements.some((e) => !e.isDeleted)) throw bad('design.excalidraw has no drawing');
+  if (!Array.isArray(scene.elements) || candidateElements(scene.elements).length === 0) throw bad('design.excalidraw has no drawing');
   if (!meta.question?.id || !meta.question.title) throw bad('metadata has no question');
   const q = { id: meta.question.id, title: meta.question.title };
 
@@ -46,7 +46,9 @@ export function verifySubmission(s: SubmissionRow): { elapsedMs: number; questio
   }
   // context must correspond to the scene it claims to describe
   if (JSON.stringify(extractContext(scene.elements, q), null, 2) !== s.context) throw bad('context.json does not correspond to design.excalidraw');
-  return { elapsedMs: typeof meta.elapsedMs === 'number' ? meta.elapsedMs : 0, question: q };
+  // Stored with the submission when it was made; absent (null) for submissions that predate problem statements.
+  const problemStatement = typeof meta.problemStatement === 'string' && meta.problemStatement.trim() ? meta.problemStatement : null;
+  return { elapsedMs: typeof meta.elapsedMs === 'number' ? meta.elapsedMs : 0, question: q, problemStatement };
 }
 
 export const dedupKey = (contentHash: string) => sha256(stableStringify({
@@ -79,7 +81,7 @@ export function createReviewService(deps: { db: Db; provider: ReviewProvider; co
   // Anything left unfinished by a previous process may have been billed: mark it, never auto-retry.
   db.markInterrupted(iso());
 
-  async function run(review: ReviewRow, sub: SubmissionRow, elapsedMs: number, question: { id: string; title: string }) {
+  async function run(review: ReviewRow, sub: SubmissionRow, elapsedMs: number, question: { id: string; title: string }, problemStatement: string | null) {
     const entry: { ctl: AbortController; reason?: 'cancel' | 'timeout' | 'shutdown' } = { ctl: new AbortController() };
     controllers.set(review.id, entry);
     const timer = setTimeout(() => { entry.reason ??= 'timeout'; entry.ctl.abort(); }, config.reviewTimeoutMs);
@@ -93,7 +95,7 @@ export function createReviewService(deps: { db: Db; provider: ReviewProvider; co
       let out;
       try {
         out = await provider.review(
-          { question, pngBase64: Buffer.from(sub.png).toString('base64'), contextJson: sub.context, elapsedMs },
+          { question, problemStatement, pngBase64: Buffer.from(sub.png).toString('base64'), contextJson: sub.context, elapsedMs },
           { signal: entry.ctl.signal, budgetUsd: config.reviewBudgetUsd },
         );
       } catch (e) {
@@ -128,7 +130,7 @@ export function createReviewService(deps: { db: Db; provider: ReviewProvider; co
     start(submissionId: string, opts: { retry?: boolean } = {}): { review: ReviewView; started: boolean } {
       const sub = db.getSubmission(submissionId);
       if (!sub) throw new ReviewHttpError(404, 'submission not found');
-      const { elapsedMs, question } = verifySubmission(sub);
+      const { elapsedMs, question, problemStatement } = verifySubmission(sub);
       const key = dedupKey(sub.contentHash);
 
       const live = db.findLiveReview(key);
@@ -149,7 +151,7 @@ export function createReviewService(deps: { db: Db; provider: ReviewProvider; co
         throw new ReviewHttpError(409, 'Another review is already running or exists for this submission.');
       }
       const row = db.getReview(id)!;
-      const p = run(row, sub, elapsedMs, question).finally(() => runs.delete(p));
+      const p = run(row, sub, elapsedMs, question, problemStatement).finally(() => runs.delete(p));
       runs.add(p);
       return { review: reviewView(row), started: true };
     },

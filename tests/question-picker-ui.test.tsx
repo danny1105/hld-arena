@@ -70,7 +70,7 @@ describe('QuestionPicker', () => {
   });
 });
 
-const bank: Question[] = [
+const bank: Omit<Question, 'problem'>[] = [
   { id: 'a', title: 'Alpha', category: 'Infra', difficulty: 'easy', tracks: ['big-tech'] },
   { id: 'b', title: 'Beta', category: 'Infra', difficulty: 'medium', tracks: ['hft'] },
 ];

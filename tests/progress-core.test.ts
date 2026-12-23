@@ -4,7 +4,7 @@ import {
   computeProgress, type ProgressRecords, type RawEvaluation, type RawInterview, type RawSubmission,
 } from '../src/shared/progress';
 
-const bank: Question[] = [
+const bank: Omit<Question, 'problem'>[] = [
   { id: 'a', title: 'Alpha', category: 'Infra', difficulty: 'easy', tracks: ['big-tech'] },
   { id: 'b', title: 'Beta', category: 'Infra', difficulty: 'medium', tracks: ['big-tech', 'india'] },
   { id: 'c', title: 'Gamma', category: 'Search', difficulty: 'hard', tracks: ['ai-labs'] },
@@ -143,7 +143,7 @@ describe('progress derivation', () => {
   it('reflects question bank expansion without touching existing progress', () => {
     const records = rec({ interviews: [iv('i1', 'a', 1)], submissions: [sub('s1', 'i1', 1)], evaluations: [ev('e1', 's1', 'i1', 2, 70)] });
     const before = computeProgress(records, bank);
-    const added: Question = { id: 'd', title: 'Delta', category: 'Architecture', difficulty: 'hard', tracks: ['big-tech'] };
+    const added: Omit<Question, 'problem'> = { id: 'd', title: 'Delta', category: 'Architecture', difficulty: 'hard', tracks: ['big-tech'] };
     const after = computeProgress(records, [...bank, added]);
     expect(after.overview).toMatchObject({ totalQuestions: 4, completedQuestions: 1, unattemptedQuestions: 3, remainingQuestions: 3, completionPct: 25 });
     expect(get(after, 'd')).toMatchObject({ status: 'unattempted', attempts: 0, latestScore: null });

@@ -5,6 +5,11 @@ import type { ProgressRecords } from '../shared/progress.js';
 export interface SceneData { elements: unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> }
 export interface Interview extends SceneData {
   id: string; questionId: string; title: string; elapsedMs: number; status: string; updatedAt: string;
+  /**
+   * The curated scenario this session was started with: the authoritative copy for evaluation and the trainer.
+   * null for sessions created before problem statements existed (they are never backfilled).
+   */
+  problemStatement: string | null;
 }
 export interface SubmissionRow {
   id: string; interviewId: string; contentHash: string; createdAt: string;
@@ -19,7 +24,8 @@ CREATE TABLE IF NOT EXISTS interviews (
   status TEXT NOT NULL CHECK (status IN ('active','archived')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   elapsed_ms INTEGER NOT NULL DEFAULT 0,
-  elements TEXT NOT NULL DEFAULT '[]', app_state TEXT NOT NULL DEFAULT '{}', files TEXT NOT NULL DEFAULT '{}'
+  elements TEXT NOT NULL DEFAULT '[]', app_state TEXT NOT NULL DEFAULT '{}', files TEXT NOT NULL DEFAULT '{}',
+  problem_statement TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_interview ON interviews(status) WHERE status = 'active';
 CREATE TABLE IF NOT EXISTS submissions (
@@ -105,10 +111,15 @@ export function openDb(path: string) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // Databases created before problem statements existed: add the nullable column; existing rows stay NULL.
+  if (!db.prepare('PRAGMA table_info(interviews)').all().some((c) => c.name === 'problem_statement')) {
+    db.exec('ALTER TABLE interviews ADD COLUMN problem_statement TEXT');
+  }
 
   const toInterview = (r: Record<string, unknown>): Interview => ({
     id: r.id as string, questionId: r.question_id as string, title: r.title as string,
     elapsedMs: r.elapsed_ms as number, status: r.status as string, updatedAt: r.updated_at as string,
+    problemStatement: (r.problem_statement as string | null) ?? null,
     elements: JSON.parse(r.elements as string), appState: JSON.parse(r.app_state as string), files: JSON.parse(r.files as string),
   });
   const toReview = (r: Record<string, unknown>): ReviewRow => ({
@@ -151,15 +162,18 @@ export function openDb(path: string) {
       }));
     },
 
-    /** Archives any active interview (kept intact) and starts a new one, atomically. */
-    startInterview(id: string, q: Question, now: string): Interview {
+    /**
+     * Archives any active interview (kept intact) and starts a new one, atomically. `seed` is the new session's
+     * initial canvas and its authoritative problem statement, written in the same transaction (exactly once).
+     */
+    startInterview(id: string, q: Question, now: string, seed?: { elements: unknown[]; problemStatement: string }): Interview {
       db.exec('BEGIN IMMEDIATE');
       try {
         db.prepare('INSERT OR REPLACE INTO questions (id, title, category, difficulty) VALUES (?,?,?,?)')
           .run(q.id, q.title, q.category, q.difficulty);
         db.prepare(`UPDATE interviews SET status = 'archived' WHERE status = 'active'`).run();
-        db.prepare(`INSERT INTO interviews (id, question_id, status, created_at, updated_at) VALUES (?,?,'active',?,?)`)
-          .run(id, q.id, now, now);
+        db.prepare(`INSERT INTO interviews (id, question_id, status, created_at, updated_at, elements, problem_statement) VALUES (?,?,'active',?,?,?,?)`)
+          .run(id, q.id, now, now, JSON.stringify(seed?.elements ?? []), seed?.problemStatement ?? null);
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       return api.getInterview(id)!;
@@ -292,7 +306,7 @@ export function openDb(path: string) {
       const str = (v: unknown) => (typeof v === 'string' ? v : null);
       const interviews = db.prepare(`
         SELECT i.id, i.question_id, i.created_at, i.updated_at,
-          CASE WHEN json_valid(i.elements) THEN EXISTS (SELECT 1 FROM json_each(i.elements) e WHERE COALESCE(json_extract(e.value, '$.isDeleted'), 0) = 0) ELSE 0 END AS has_drawing,
+          CASE WHEN json_valid(i.elements) THEN EXISTS (SELECT 1 FROM json_each(i.elements) e WHERE COALESCE(json_extract(e.value, '$.isDeleted'), 0) = 0 AND COALESCE(json_extract(e.value, '$.customData.source'), '') <> 'arena') ELSE 0 END AS has_drawing,
           (SELECT COUNT(*) FROM submissions s WHERE s.interview_id = i.id) AS submission_count,
           (SELECT COUNT(*) FROM trainer_interactions t WHERE t.interview_id = i.id AND t.status = 'COMPLETED') AS assisted
         FROM interviews i`).all().map((r) => ({

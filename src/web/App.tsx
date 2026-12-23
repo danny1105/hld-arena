@@ -9,6 +9,7 @@ import { TRACK_IDS } from '../../content/questions';
 import { CapIcon, TrainerSidebar } from './trainer/TrainerSidebar';
 import { QuestionPicker } from './practice/QuestionPicker';
 import type { BankQuestion } from './practice/model';
+import { candidateElements, type RawElement } from '../shared/extract';
 import { hasMeaningfulWork, sessionRequestBody, transitionBlocker, transitionSession, type StartTarget, type TransitionResult } from './session';
 import { activeInteraction, type Action, type TrainerState } from './trainer/model';
 import {
@@ -272,7 +273,8 @@ export function App() {
           actionInFlight: false,
         }),
         meaningful: () => hasMeaningfulWork({
-          elementCount: (apiRef.current?.getSceneElements() ?? []).filter((e) => !e.isDeleted).length,
+          // The Arena problem statement on a fresh canvas is not the candidate's work.
+          elementCount: candidateElements((apiRef.current?.getSceneElements() ?? []) as unknown as RawElement[]).length,
           elapsedMs: elapsedMs(timerRef.current, Date.now()),
           hasReview: !!reviewRef.current,
         }),
@@ -329,6 +331,7 @@ export function App() {
     let outcome: SubmitOutcome = 'failed-before-snapshot';
     try {
       const s = scene();
+      if (candidateElements(s.elements as unknown as RawElement[]).length === 0) throw new Error('Nothing to submit: add your own design to the canvas first.');
       dirty.current = true; // persist the frozen duration with the drawing
       if (!(await flush())) throw new Error('Save failed; not submitting. Your drawing is still on the canvas.');
       const png = await toBase64(await pngOf(s));

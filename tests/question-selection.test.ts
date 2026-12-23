@@ -140,14 +140,14 @@ describe('switching questions keeps the previous design intact', () => {
     await draw(app, chat.id, [el('a'), el('b')], 5000);
     const next = j(await create(app, { questionId: URL_SHORTENER.id }));
     expect(next.id).not.toBe(chat.id);
-    expect(next.elements).toEqual([]);
+    expect(next.elements.every((e: { customData?: { source?: string } }) => e.customData?.source === 'arena')).toBe(true); // only the Arena block, no candidate work
     expect(next.elapsedMs).toBe(0);
     expect(next.title).toBe('URL Shortener');
     // A save that was still in flight for the old session arrives after the switch.
     expect((await draw(app, chat.id, [el('a'), el('b'), el('c')], 7000)).statusCode).toBe(200);
     const now = await active(app);
     expect(now).toMatchObject({ id: next.id, title: 'URL Shortener', elapsedMs: 0 });
-    expect(now!.elements).toEqual([]);
+    expect(now!.elements).toEqual(next.elements); // the old session's late save did not touch the new canvas
     const all = await interviews(app);
     expect(all.find((i) => i.id === chat.id)).toMatchObject({ status: 'archived', title: 'Chat Application', elapsedMs: 7000 });
     expect(all.filter((i) => i.status === 'active').map((i) => i.id)).toEqual([next.id]);

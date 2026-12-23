@@ -40,7 +40,7 @@ describe('review lifecycle', () => {
     expect(body(res).started).toBe(true);
     await idle(app);
     const rev = body(await app.inject({ url: `/api/reviews/${body(res).review.id}` }));
-    expect(rev).toMatchObject({ status: 'COMPLETED', model: 'sonnet', effort: 'high', rubricVersion: 'staff.v1', promptVersion: 'reviewer.v1', verdict: 'Hire' });
+    expect(rev).toMatchObject({ status: 'COMPLETED', model: 'sonnet', effort: 'high', rubricVersion: 'staff.v1', promptVersion: 'reviewer.v2', verdict: 'Hire' });
     expect(rev.score).toBeGreaterThan(70);
     expect(rev.report.followUpQuestions).toHaveLength(5);
     expect(rev.cost).toEqual({ usd: 0.05, kind: 'provider' });

@@ -9,7 +9,7 @@ import {
 import { AttemptBlock, ProgressView, QuestionDetail } from '../src/web/progress/ProgressView';
 import { ScoreChart } from '../src/web/progress/ScoreChart';
 
-const bank: Question[] = [
+const bank: Omit<Question, 'problem'>[] = [
   { id: 'a', title: 'Alpha', category: 'Infra', difficulty: 'easy', tracks: ['big-tech'] },
   { id: 'b', title: 'Beta', category: 'Infra', difficulty: 'medium', tracks: ['big-tech', 'india'] },
   { id: 'c', title: 'Gamma', category: 'Search', difficulty: 'hard', tracks: ['ai-labs'] },

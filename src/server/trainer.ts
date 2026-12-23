@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalDrawing, extractContext, liveElements, stableStringify, type RawElement } from '../shared/extract.js';
+import { candidateElements, canonicalDrawing, extractContext, stableStringify, type RawElement } from '../shared/extract.js';
 import { ProviderError } from '../review/provider.js';
 import { ACTIONS, MAX_DEPTH, TRAINER_MODEL, TRAINER_PROMPT_VERSION, TRAINER_SCHEMA_VERSION, type TrainerAction } from '../trainer/policy.js';
 import type { HintHistoryItem, TrainerProvider } from '../trainer/provider.js';
@@ -127,7 +127,8 @@ export function createTrainerService(deps: { db: Db; provider: TrainerProvider; 
       if (!db.trainerAuthorized(interviewId)) throw new ReviewHttpError(403, 'Allow the trainer for this interview first. Hints may consume Claude usage.', { code: 'NOT_AUTHORIZED' });
       if (db.getActiveReview()) throw new ReviewHttpError(409, 'A final review is running; the trainer is unavailable until it finishes.', { code: 'REVIEW_RUNNING' });
 
-      const empty = liveElements(els).length === 0;
+      // "Empty" means no candidate work: the Arena problem statement on the canvas does not count as progress.
+      const empty = candidateElements(els).length === 0;
       const hash = draftHashOf(els, files);
       let topic: string | null = null, depth: number | null = null, parentId: string | null = null;
       if (action === 'hint') depth = 1;
@@ -169,7 +170,7 @@ export function createTrainerService(deps: { db: Db; provider: TrainerProvider; 
 
       const row = db.getTrainer(id)!;
       const input = {
-        question: { id: question.id, title: question.title }, action, topic, depth, pngBase64,
+        question: { id: question.id, title: question.title }, problemStatement: iv.problemStatement, action, topic, depth, pngBase64,
         contextJson: JSON.stringify(extractContext(els, { id: question.id, title: question.title }), null, 2),
         elapsedMs, history: history(interviewId),
       };

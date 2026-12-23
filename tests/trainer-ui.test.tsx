@@ -203,7 +203,7 @@ describe('track filter wiring and prompt', () => {
     expect(app).toContain('const createSession');
   });
   it('the trainer prompt asks for content only and no server-known fields', () => {
-    const p = readFileSync(new URL('../content/trainer.v2.md', import.meta.url), 'utf8');
+    const p = readFileSync(new URL('../content/trainer.v3.md', import.meta.url), 'utf8');
     expect(p).toContain('Do not output a type, depth, version');
     expect(p).toMatch(/title: at most 6 words/);
     expect(p).not.toMatch(/schemaVersion "trainer/);

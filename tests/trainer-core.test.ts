@@ -149,7 +149,7 @@ describe('trainer request content', () => {
   it('an empty canvas sends no image and asks for requirements/assumptions guidance, not components', () => {
     const b = buildTrainerContent(tin({ pngBase64: null }));
     expect(b).toHaveLength(1);
-    expect(text(b)).toMatch(/canvas is EMPTY/);
+    expect(text(b)).toMatch(/NO candidate work yet/);
     expect(text(b)).toMatch(/requirements, assumptions and system boundaries/);
     expect(text(b)).toMatch(/Do not suggest architecture components/);
   });
