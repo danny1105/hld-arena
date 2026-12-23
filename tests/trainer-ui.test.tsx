@@ -192,11 +192,15 @@ describe('theme compatibility', () => {
 
 describe('track filter wiring and prompt', () => {
   const app = readFileSync(new URL('../src/web/App.tsx', import.meta.url), 'utf8');
-  it('New Question uses the selected track; the choice is remembered locally and validated', () => {
-    expect(app).toContain('aria-label="Question track"');
-    expect(app).toContain("tracks: trackRef.current === 'all' ? undefined : [trackRef.current]");
+  it('random New Question uses the selected track (now chosen in the selector); the choice is remembered locally and validated', () => {
+    const picker = readFileSync(new URL('../src/web/practice/QuestionPicker.tsx', import.meta.url), 'utf8');
+    expect(picker).toContain('aria-label="Track filter"');
+    expect(picker).toContain('All Tracks');
+    expect(app).toContain("onStartRandom={() => void begin({ kind: 'random', track }");
     expect(app).toMatch(/TRACK_IDS\.includes\(v\)/);
-    expect((app.match(/api\/interviews', \{ method: 'POST'/g) ?? []).length).toBe(0); // all creations go through newInterviewRequest
+    // every session creation (initial load, random, targeted) goes through one request helper
+    expect((app.match(/api\/interviews', \{\s*method: 'POST'/g) ?? []).length).toBe(1);
+    expect(app).toContain('const createSession');
   });
   it('the trainer prompt asks for content only and no server-known fields', () => {
     const p = readFileSync(new URL('../content/trainer.v2.md', import.meta.url), 'utf8');

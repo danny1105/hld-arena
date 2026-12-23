@@ -7,6 +7,9 @@ import type { ReviewView } from './report/types';
 import { useTheme } from './theme';
 import { TRACK_IDS } from '../../content/questions';
 import { CapIcon, TrainerSidebar } from './trainer/TrainerSidebar';
+import { QuestionPicker } from './practice/QuestionPicker';
+import type { BankQuestion } from './practice/model';
+import { hasMeaningfulWork, sessionRequestBody, transitionBlocker, transitionSession, type StartTarget, type TransitionResult } from './session';
 import { activeInteraction, type Action, type TrainerState } from './trainer/model';
 import {
   createGuard, freezeForSubmit, interactionState, isActive, timerAfterSubmit, type SubmitOutcome,
@@ -86,10 +89,14 @@ export function App() {
   const [tracks, setTracks] = useState<{ id: string; label: string; count: number }[]>([]);
   const trackRef = useRef(track);
   trackRef.current = track;
-  const newInterviewRequest = () => fetch('/api/interviews', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tracks: trackRef.current === 'all' ? undefined : [trackRef.current] }),
-  });
+  // Single session-creation request for both targeted (explicit question id) and random (track-filtered) starts.
+  const createSession = async (target: StartTarget) => json<Interview>(await fetch('/api/interviews', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sessionRequestBody(target)),
+  }));
+  const [bank, setBank] = useState<BankQuestion[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMsg, setPickerMsg] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false); // canvas is read-only while a question switch persists the current one
   // AI trainer sidebar (hidden by default; opening it never calls Claude)
   const [showTrainer, setShowTrainer] = useState(false);
   const [trainer, setTrainer] = useState<TrainerState | null>(null);
@@ -103,6 +110,7 @@ export function App() {
   const trGuard = useRef(createGuard()).current;
 
   const apiRef = useRef<SceneApi | null>(null);
+  const apiIv = useRef<string | null>(null); // which interview the mounted editor belongs to
   const ivId = useRef<string | null>(null);
   const timerRef = useRef(timer);
   timerRef.current = timer;
@@ -126,7 +134,8 @@ export function App() {
   const doSave = useCallback((keepalive = false): Promise<boolean> => {
     chain.current = chain.current.then(async () => {
       const api = apiRef.current, id = ivId.current;
-      if (!api || !id || !dirty.current) return true;
+      // Never write an editor's scene under another interview's id (editor and id switch at slightly different moments).
+      if (!api || !id || apiIv.current !== id || !dirty.current) return true;
       dirty.current = false;
       setSave((s) => ({ ...s, state: 'saving' }));
       try {
@@ -187,6 +196,7 @@ export function App() {
   }, [reviewActive, reviewId]);
 
   const open = useCallback((i: Interview) => {
+    if (debounce.current) clearTimeout(debounce.current); // a pending autosave belongs to the previous session
     ivId.current = i.id;
     lastSig.current = signature(i.elements, i.appState);
     dirty.current = false;
@@ -211,6 +221,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    void fetch('/api/questions').then((r) => json<BankQuestion[]>(r)).then(setBank).catch(() => undefined);
+  }, []);
+  useEffect(() => {
     void fetch('/api/tracks').then((r) => json<{ id: string; label: string; count: number }[]>(r)).then(setTracks).catch(() => undefined);
   }, []);
 
@@ -218,7 +231,7 @@ export function App() {
     void (async () => {
       try {
         const { interview } = await json<{ interview: Interview | null }>(await fetch('/api/interviews/active'));
-        open(interview ?? (await json<Interview>(await newInterviewRequest())));
+        open(interview ?? (await createSession({ kind: 'random', track: trackRef.current })));
       } catch (e) {
         setError(`Could not load interview: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -241,11 +254,44 @@ export function App() {
     }
   };
 
-  const onNew = () => exclusive(async () => {
-    if (!window.confirm('Start a new question? The current interview is saved and kept.')) return;
-    if (!(await flush())) { setNotice('Could not save the current interview; staying here.'); return; }
-    open(await json<Interview>(await newInterviewRequest()));
-  });
+  const trainerRef = useRef(trainer);
+  trainerRef.current = trainer;
+
+  /**
+   * The one way to start a question, targeted or random. Blocks while an evaluation or trainer request is active,
+   * confirms only when there is meaningful work, persists the current session first, and only then opens the new one.
+   */
+  const startSession = async (target: StartTarget): Promise<TransitionResult> => {
+    if (!guard.tryEnter()) return { status: 'blocked', message: transitionBlocker({ reviewActive: false, trainerBusy: false, actionInFlight: true })! };
+    setWorking(true); setNotice(null);
+    try {
+      return await transitionSession<Interview>({
+        blocker: () => transitionBlocker({
+          reviewActive: isActive(reviewStatusRef.current),
+          trainerBusy: trGuard.held || !!activeInteraction(trainerRef.current),
+          actionInFlight: false,
+        }),
+        meaningful: () => hasMeaningfulWork({
+          elementCount: (apiRef.current?.getSceneElements() ?? []).filter((e) => !e.isDeleted).length,
+          elapsedMs: elapsedMs(timerRef.current, Date.now()),
+          hasReview: !!reviewRef.current,
+        }),
+        confirm: (m) => window.confirm(m),
+        flush, isDirty: () => dirty.current, lock: setSwitching,
+        create: createSession,
+        open: (i) => { open(i); setShowProgress(false); setPickerOpen(false); setPickerMsg(null); },
+      }, target);
+    } finally { guard.leave(); setWorking(false); }
+  };
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+  /** `where` decides where a refusal is explained: inside the selector dialog, or in the page notice. */
+  const begin = async (target: StartTarget, where: 'picker' | 'page') => {
+    setPickerMsg(null);
+    const r = await startSession(target);
+    if (r.status === 'blocked' || r.status === 'failed') { if (where === 'picker') setPickerMsg(r.message); else setNotice(r.message); }
+  };
+  const openPicker = () => { if (iv && !locked) { setPickerMsg(null); setPickerOpen(true); } };
 
   const scene = () => {
     const api = apiRef.current;
@@ -352,7 +398,9 @@ export function App() {
   }, [trActiveId, loadTrainer]);
 
   const requestTrainer = async (action: Action) => {
-    if (ix.busy || !ivId.current || !trGuard.tryEnter()) return;
+    // Not while a submit or question switch is running, and never against an interview that is no longer open.
+    if (ix.busy || guard.held || !ivId.current || !trGuard.tryEnter()) return;
+    const forId = ivId.current;
     setTrRequesting(true); setTrError(null); setTrNotice(null);
     try {
       const api = apiRef.current;
@@ -366,12 +414,13 @@ export function App() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, elements, files, elapsedMs: elapsedMs(timerRef.current, Date.now()), png }),
       }));
+      if (ivId.current !== forId) return; // the user moved to another session meanwhile: do not touch its UI
       requestSigs.current[res.interaction.id] = sig;
       setTrSelected(res.interaction.id);
       if (res.reused) setTrNotice('Your drawing has not changed since this response, so it was reused instead of asking Claude again.');
       await loadTrainer();
     } catch (e) {
-      setTrError(e instanceof Error ? e.message : String(e));
+      if (ivId.current === forId) setTrError(e instanceof Error ? e.message : String(e));
     } finally { trGuard.leave(); setTrRequesting(false); }
   };
   const cancelTrainer = async () => {
@@ -406,14 +455,7 @@ export function App() {
         <button className="btn" disabled={!iv || locked} onClick={() => { if (!locked) void flush(); }}>Save</button>
         <button className="btn" disabled={!iv || locked} onClick={() => void onExportPng()}>Export PNG</button>
         <button className="btn" disabled={!iv || locked} onClick={() => void onExportJson()}>Export JSON</button>
-        <label className="small muted" title="Which kind of question New Question draws from">
-          Track{' '}
-          <select className="btn sm" value={track} disabled={locked} aria-label="Question track" onChange={(e) => { setTrack(e.target.value); saveTrack(e.target.value); }}>
-            <option value="all">All tracks</option>
-            {tracks.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.count})</option>)}
-          </select>
-        </label>
-        <button className="btn" disabled={!iv || locked} onClick={() => void onNew()}>New Question</button>
+        <button className="btn" disabled={!iv || locked} onClick={openPicker} aria-haspopup="dialog">New Question</button>
         {review && <button className="btn" onClick={() => { setShowReview(true); setViewHold(true); }}>Review{reviewActive ? '…' : review.score !== null ? ` (${review.score})` : ''}</button>}
         <button className="btn primary" disabled={!iv || locked} onClick={() => void onSubmit()}>Submit &amp; Review</button>
         <button className="btn" aria-pressed={showTrainer} onClick={() => setShowTrainer((v) => !v)} title="AI Trainer: on-demand hints">
@@ -437,8 +479,8 @@ export function App() {
             <Excalidraw
               key={iv.id}
               theme={theme.resolved}
-              viewModeEnabled={ix.canvasViewOnly}
-              excalidrawAPI={(api) => { apiRef.current = api as unknown as SceneApi; }}
+              viewModeEnabled={ix.canvasViewOnly || switching}
+              excalidrawAPI={(api) => { apiRef.current = api as unknown as SceneApi | null; apiIv.current = api ? iv.id : null; }}
               initialData={{ elements: iv.elements as never, appState: iv.appState as never, files: iv.files as never }}
               onChange={(els, appState) => {
                 const sig = signature(els as readonly El[], appState as unknown as Record<string, unknown>);
@@ -467,13 +509,22 @@ export function App() {
             onToggleTheme={theme.cycle}
             onBackToCanvas={() => setShowReview(false)}
             onImprove={improve}
-            onNewInterview={() => void onNew()}
+            onNewInterview={openPicker}
             onCancel={() => void onCancel()}
             onRetry={() => void onRetry()}
           />
         )}
         {/* Read-only overlay; the canvas, timer and any running review stay mounted underneath. Remounts (and refetches) each time it opens. */}
-        {showProgress && <ProgressView />}
+        {showProgress && <ProgressView onStart={async (id) => { await begin({ kind: 'question', questionId: id }, 'page'); }} />}
+        {pickerOpen && (
+          <QuestionPicker
+            questions={bank} tracks={tracks} track={track} onTrack={(t) => { setTrack(t); saveTrack(t); }}
+            busy={working} message={pickerMsg}
+            onStartQuestion={(id) => void begin({ kind: 'question', questionId: id }, 'picker')}
+            onStartRandom={() => void begin({ kind: 'random', track }, 'picker')}
+            onClose={() => setPickerOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

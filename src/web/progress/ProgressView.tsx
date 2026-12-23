@@ -191,7 +191,14 @@ const COLS: { key: SortKey; numeric?: boolean }[] = [
   { key: 'bestScore', numeric: true }, { key: 'improvement', numeric: true }, { key: 'lastActivity' },
 ];
 
-function QuestionTable({ rows, showFilters, onOpen }: { rows: QuestionProgress[]; showFilters: boolean; onOpen(evaluationId: string, title: string): void }) {
+/** Start / Practice again label for the per-question action. Unattempted questions start; anything with attempts is a fresh retry. */
+export const startLabel = (q: Pick<QuestionProgress, 'status'>) => (q.status === 'unattempted' ? 'Start' : 'Practice again');
+
+function QuestionTable({ rows, showFilters, onOpen, onStart, startingId }: {
+  rows: QuestionProgress[]; showFilters: boolean; onOpen(evaluationId: string, title: string): void;
+  /** Only passed for active questions: retired questions never get a Start action. */
+  onStart?(questionId: string): void; startingId?: string | null;
+}) {
   const [filter, setFilter] = useState<RowFilter>(NO_FILTER);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'title', dir: 'asc' });
   const [open, setOpen] = useState<string | null>(null);
@@ -200,6 +207,7 @@ function QuestionTable({ rows, showFilters, onOpen }: { rows: QuestionProgress[]
   const set = (p: Partial<RowFilter>) => setFilter((f) => ({ ...f, ...p }));
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'title' ? 'asc' : 'desc' }));
   const trackIds = [...new Set(rows.flatMap((q) => q.tracks))];
+  const cols = COLS.length + (onStart ? 1 : 0);
   return (
     <>
       {showFilters && (
@@ -234,10 +242,11 @@ function QuestionTable({ rows, showFilters, onOpen }: { rows: QuestionProgress[]
                   <button className="th-btn" onClick={() => sortBy(c.key)}>{SORT_LABEL[c.key]}{sort.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button>
                 </th>
               ))}
+              {onStart && <th><span className="small muted">Practice</span></th>}
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 && <tr><td colSpan={COLS.length} className="empty">No questions match these filters.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={cols} className="empty">No questions match these filters.</td></tr>}
             {shown.map((q) => (
               <Fragment key={q.id}>
                 <tr>
@@ -254,8 +263,15 @@ function QuestionTable({ rows, showFilters, onOpen }: { rows: QuestionProgress[]
                   <td className={`tone-${scoreTone(q.bestScore)}`}>{fmtScore(q.bestScore)}</td>
                   <td className={`tone-${deltaTone(q.independentImprovement)}`} title={q.independentImprovement === null ? 'Needs two independent attempts with comparable scores' : `Across ${q.independentComparableAttempts} independent attempts`}>{fmtDelta(q.independentImprovement)}</td>
                   <td>{fmtDate(q.lastActivity)}</td>
+                  {onStart && (
+                    <td className="act">
+                      <button className="btn sm" disabled={startingId != null} aria-label={`${startLabel(q)}: ${q.title}`} onClick={() => onStart(q.id)}>
+                        {startingId === q.id ? 'Starting…' : startLabel(q)}
+                      </button>
+                    </td>
+                  )}
                 </tr>
-                {open === q.id && <tr><td colSpan={COLS.length}><QuestionDetail q={q} onOpen={(id) => onOpen(id, q.title)} /></td></tr>}
+                {open === q.id && <tr><td colSpan={cols}><QuestionDetail q={q} onOpen={(id) => onOpen(id, q.title)} /></td></tr>}
               </Fragment>
             ))}
           </tbody>
@@ -267,11 +283,16 @@ function QuestionTable({ rows, showFilters, onOpen }: { rows: QuestionProgress[]
 
 // ---- page --------------------------------------------------------------------------------------
 
-export function ProgressView({ report: initial = null }: { report?: ProgressReport | null }) {
+export function ProgressView({ report: initial = null, onStart }: {
+  report?: ProgressReport | null;
+  /** Starts a fresh attempt at this exact question (by stable id). Resolves once the attempt was started, cancelled or blocked. */
+  onStart?(questionId: string): Promise<void>;
+}) {
   const [report, setReport] = useState<ProgressReport | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ review: ReviewView; title: string } | null>(null);
   const [opening, setOpening] = useState(false);
+  const [startingId, setStartingId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -284,6 +305,12 @@ export function ProgressView({ report: initial = null }: { report?: ProgressRepo
     setOpening(true);
     try { setViewing({ review: await getJson<ReviewView>(`/api/reviews/${encodeURIComponent(id)}`), title }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setOpening(false); }
   };
+
+  const start = onStart && (async (id: string) => {
+    if (startingId) return;
+    setStartingId(id);
+    try { await onStart(id); } finally { setStartingId(null); }
+  });
 
   if (viewing) {
     return (
@@ -346,7 +373,7 @@ export function ProgressView({ report: initial = null }: { report?: ProgressRepo
 
             <article className="card">
               <h2>Questions</h2>
-              <QuestionTable rows={report.questions} showFilters onOpen={(id, t) => void openEvaluation(id, t)} />
+              <QuestionTable rows={report.questions} showFilters onOpen={(id, t) => void openEvaluation(id, t)} onStart={start ? (id) => void start(id) : undefined} startingId={startingId} />
             </article>
 
             {report.retired.length > 0 && (

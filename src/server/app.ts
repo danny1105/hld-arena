@@ -60,6 +60,21 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
     if (!Array.isArray(t) || !t.every(isTrack)) throw new ReviewHttpError(400, `tracks must be a list of: ${TRACKS.map((x) => x.id).join(', ')}`);
     return t;
   };
+  /**
+   * Explicit selection by stable id, validated against the authoritative bank (retired ids are not in it).
+   * Never falls back to random selection; only the id is read from the request, never client-supplied metadata.
+   */
+  const parseQuestionId = (body: unknown): string | undefined => {
+    const id = isObj(body) ? body.questionId : undefined;
+    if (id === undefined) return undefined;
+    if (typeof id !== 'string' || !id.trim()) throw new ReviewHttpError(400, 'questionId must be a non-empty string');
+    return id;
+  };
+  const findQuestion = (id: string): Question => {
+    const q = pool.find((x) => x.id === id);
+    if (!q) throw new ReviewHttpError(404, `Unknown or retired question: ${id}`);
+    return q;
+  };
   if (opts.dataDir) mkdirSync(opts.dataDir, { recursive: true });
   const db = openDb(opts.dataDir ? join(opts.dataDir, 'arena.db') : ':memory:');
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 * 1024 });
@@ -84,6 +99,8 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   app.post('/api/questions/next', async () => ({ title: pickQuestion().title }));
   // Read-only: derived from existing sessions and reviews on every request; never calls Claude.
   app.get('/api/progress', async () => computeProgress(db.progressRecords(), pool));
+  // Read-only catalogue of the active bank for the question selector; browsing it never creates a session.
+  app.get('/api/questions', async () => pool.map(({ id, title, category, difficulty, tracks }) => ({ id, title, category, difficulty, tracks })));
   app.get('/api/tracks', async () => TRACKS.map((t) => ({ ...t, count: inTracks(pool, [t.id]).length })));
 
   const view = (iv: NonNullable<ReturnType<typeof db.getActive>>) => ({
@@ -96,7 +113,15 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
     const iv = db.getActive();
     return { interview: iv ? view(iv) : null };
   });
-  app.post('/api/interviews', async (req) => view(db.startInterview(randomUUID(), pickQuestion(parseTracks(req.body)), new Date().toISOString())));
+  // One session-creation path: `{ questionId }` starts exactly that question; otherwise a random pick (optionally within `tracks`).
+  app.post('/api/interviews', async (req) => {
+    const questionId = parseQuestionId(req.body);
+    if (questionId !== undefined && isObj(req.body) && req.body.tracks !== undefined && req.body.tracks !== null) {
+      throw new ReviewHttpError(400, 'Send either questionId or tracks, not both.');
+    }
+    const q = questionId !== undefined ? findQuestion(questionId) : pickQuestion(parseTracks(req.body));
+    return view(db.startInterview(randomUUID(), q, new Date().toISOString()));
+  });
 
   app.put<{ Params: { id: string } }>('/api/interviews/:id', async (req, reply) => {
     const s = parseScene(req.body);
